@@ -8,8 +8,13 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
-function readStorage(): Record<string, EntryRow[]> {
-  const fallback = clone(SEED_ROWS)
+function seedFallback(): Record<string, EntryRow[]> {
+  return clone(SEED_ROWS)
+}
+
+/** 始终从磁盘（localStorage）读取最新数据，并与示例种子按模块合并。 */
+function readDisk(): Record<string, EntryRow[]> {
+  const fallback = seedFallback()
   if (typeof window === 'undefined' || !window.localStorage) {
     return fallback
   }
@@ -31,8 +36,14 @@ let cache: Record<string, EntryRow[]> | null = null
 
 export function allRows(): Record<string, EntryRow[]> {
   if (cache === null) {
-    cache = readStorage()
+    cache = readDisk()
   }
+  return cache
+}
+
+/** 丢弃内存缓存，下一次读取回到 localStorage 最新内容（用于跨标签页同步）。 */
+export function refreshCache(): Record<string, EntryRow[]> {
+  cache = readDisk()
   return cache
 }
 
@@ -40,8 +51,16 @@ export function listRows(key: string): EntryRow[] {
   return allRows()[key] ?? []
 }
 
+/** 读取某个模块的最新行（绕过可能过期的内存缓存）。 */
+export function freshListRows(key: string): EntryRow[] {
+  return refreshCache()[key] ?? []
+}
+
 export function saveRows(key: string, rows: EntryRow[]): void {
-  const next = { ...allRows(), [key]: rows }
+  // 关键：写入前先读磁盘，把另一个标签页刚提交的其它模块记录保留下来，
+  // 不能用本标签页的旧缓存整体覆盖（跨页办理沙箱变更的场景）。
+  const disk = readDisk()
+  const next = { ...disk, [key]: rows }
   cache = next
   if (typeof window !== 'undefined' && window.localStorage) {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))

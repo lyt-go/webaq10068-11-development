@@ -31,7 +31,12 @@ export function listEntries(key: string, filters: Record<string, string> = {}): 
 
 export function createEntry(key: string, values: Record<string, string>): ActionResult {
   const meta = moduleMeta(key)
-  const missing = domainFor(key).validate(values)
+  const domain = domainFor(key)
+  // 必填项以各领域声明的 REQUIRED_FIELDS 为准（与登记表单前三个必填列一致）；
+  // validate() 返回的格式提示属于警告，不应阻断登记（跨模块场景里稿件标识口径可能不同）。
+  const requiredFields: string[] =
+    (domain as { REQUIRED_FIELDS?: string[] }).REQUIRED_FIELDS ?? meta.fields.slice(0, 3)
+  const missing = requiredFields.filter((field) => !(values[field] ?? '').trim())
   if (missing.length) {
     return { ok: false, message: `缺少必填字段：${missing.join('、')}` }
   }

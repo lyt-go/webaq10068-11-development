@@ -61,6 +61,22 @@ npm run build
 | 资源哈希 | `hash` | 资源哈希 | 资源路径、算法名称、哈希数值 |
 | 污点汇集 | `sink` | 污点汇集 | 汇点路径、来源分支、流经标记 |
 
+## 内嵌框架 · 范围审阅
+
+`iframe` 模块的「确认框架」不再直接流转为已确认，必须先完成与**框架记录逐条绑定**的范围审阅：
+
+1. 在 `/iframe` 列表点击某条框架的「范围审阅」（也可访问 `/iframe?review=<id>` 直接打开）。
+2. 弹窗依次核对该框架对应的**稿件**（如 `ART-NLR-01`《北岭步道开放公告》）、**房间**（东门房间 / 西门房间）与**可呈现区域**（开放时间、稿件正文段落、对应路线区域）。
+3. 弹窗内的框架预览是把站内同源、无脚本样页按本次范围过滤后写入 `iframe srcdoc` 的真实框架文档：
+   - `frontend/public/samples/north-ridge.html`：普通样页，含开放时间、正常段落、东门 / 西门两条路线和仅供编辑的内部校对说明；
+   - `frontend/public/samples/north-ridge-east.html`、`north-ridge-west.html`：东门 / 西门房间样页。
+   - 过滤逻辑在 `src/domain/scope-document.ts`：整棵移除 `[data-editor-only]` 等内部校对说明，`[data-area-id]` 只保留本房间允许的区域，脚本与事件属性兜底剔除。因此确认后的框架 DOM 只含允许区域与正常段落，两个路线区域不会同时出现，内部校对说明不在 DOM 中。
+4. 点击「完成范围审阅」写入审阅留痕（localStorage 键 `script-guard-desk:iframe-scope-reviews`，含审阅单号、范围指纹），再点「用本次范围审阅确认框架」才会把该记录置为「已确认」并写回确认单号与房间 / 区域。
+5. 审阅只对当前框架记录（按行 id + 范围指纹）有效：另一条**同名框架**即使稿件、房间、区域完全相同，也不能沿用该审阅，直接点「确认框架」会被拦截并打开它自己的审阅。
+6. 同一稿件在另一标签页的 `/sandbox` 提交的房间隔离变更（如西门房间版）会通过 `storage` 事件与窗口聚焦自动出现在审阅弹窗的「同一稿件的可审阅范围与跨页变更」中，带「新提交」标记；跨标签页写入采用「先读磁盘再合并」，不会覆盖另一页的沙箱记录及其办理状态。
+
+业务逻辑集中在 `src/domain/scope-world.ts`（稿件 / 房间 / 区域目录与关联辨认）、`src/domain/scope-document.ts`（样页过滤）与 `src/api/scope-service.ts`（审阅留痕与确认门禁），界面在 `src/views/IframeScopeReview.vue`，由共享的 `WorkbenchView.vue` 仅对 `iframe` 模块挂载。
+
 ## 约定
 
 - 所有模块共享 `frontend/src/views/WorkbenchView.vue|tsx`，读写统一走
